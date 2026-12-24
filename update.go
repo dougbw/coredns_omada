@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/coredns/coredns/plugin/file"
@@ -140,11 +141,12 @@ func (o *Omada) updateZones() error {
 		log.Debugf("update: -- processing network: %s", network.Name)
 
 		// skip network if no dns search domain is set
-		if network.Domain == "" {
+		domain := getNetworkDomain(network)
+		if domain == "" {
 			log.Debugf("update: skipping network: %s because not DNS search domain is set", network.Name)
 			continue
 		}
-		dnsDomain := network.Domain + "."
+		dnsDomain := domain + "."
 
 		// create record map
 		_, ok := records[dnsDomain]
@@ -282,6 +284,29 @@ func (o *Omada) updateZones() error {
 	o.zMu.Unlock()
 
 	return nil
+}
+
+// dhcpOptionDomainName is DHCP option 15 (Domain Name, RFC 2132)
+const dhcpOptionDomainName = 15
+
+// getNetworkDomain returns the DNS domain for a network. Older controllers
+// expose it as the top-level "domain" field; controller 6.4+ drops that field
+// once a network is edited and stores the domain as DHCP option 15 instead.
+func getNetworkDomain(network omada.OmadaNetwork) string {
+	if d := strings.TrimSuffix(strings.TrimSpace(network.Domain), "."); d != "" {
+		return d
+	}
+	for _, opt := range network.DhcpSettings.Options {
+		if opt.Code != dhcpOptionDomainName {
+			continue
+		}
+		if v, ok := opt.Value.(string); ok {
+			if d := strings.TrimSuffix(strings.TrimSpace(v), "."); d != "" {
+				return d
+			}
+		}
+	}
+	return ""
 }
 
 func getInterfaces(networks []omada.OmadaNetwork) (ret []omada.OmadaNetwork) {

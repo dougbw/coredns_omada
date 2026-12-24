@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/coredns/coredns/plugin/pkg/fall"
+	omada "github.com/dougbw/go-omada"
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/assert"
 )
@@ -139,4 +140,30 @@ func TestUpdate(t *testing.T) {
 	}
 	executeTestCases(t, testOmada, tests)
 
+}
+
+func TestGetNetworkDomain(t *testing.T) {
+	opts := func(o ...omada.DhcpOption) omada.NetworkDhcpSettings {
+		return omada.NetworkDhcpSettings{Options: o}
+	}
+	tests := []struct {
+		name    string
+		network omada.OmadaNetwork
+		want    string
+	}{
+		{"top-level domain", omada.OmadaNetwork{Domain: "omada.home"}, "omada.home"},
+		{"top-level wins over option", omada.OmadaNetwork{Domain: "a.lan", DhcpSettings: opts(omada.DhcpOption{Code: 15, Value: "b.lan"})}, "a.lan"},
+		{"option 15 fallback (controller 6.4+)", omada.OmadaNetwork{DhcpSettings: opts(
+			omada.DhcpOption{Code: 42, Value: "192.168.0.13"},
+			omada.DhcpOption{Code: 15, Value: "home.lan"},
+		)}, "home.lan"},
+		{"trailing dot trimmed", omada.OmadaNetwork{DhcpSettings: opts(omada.DhcpOption{Code: 15, Value: " home.lan. "})}, "home.lan"},
+		{"non-string option ignored", omada.OmadaNetwork{DhcpSettings: opts(omada.DhcpOption{Code: 15, Value: 12.0})}, ""},
+		{"no domain", omada.OmadaNetwork{}, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, getNetworkDomain(tc.network))
+		})
+	}
 }

@@ -9,7 +9,7 @@
 # docker buildx use multiplatform
 # docker buildx inspect --bootstrap
 
-FROM --platform=$BUILDPLATFORM golang:1.25-bookworm as builder
+FROM --platform=$BUILDPLATFORM golang:1.26-bookworm as builder
 ARG TARGETOS TARGETARCH
 RUN apt update
 RUN apt install git curl jq -y
@@ -22,6 +22,8 @@ RUN /coredns_omada/scripts/clone-coredns.sh
 # insert plugin config
 RUN sed -i '/^route53:route53$/i omada:github.com/dougbw/coredns_omada' /coredns/plugin.cfg
 RUN echo "replace github.com/dougbw/coredns_omada => /coredns_omada" >> /coredns/go.mod
+# use the patched go-omada (controller 6.4+ domain via DHCP option 15)
+RUN echo "replace github.com/dougbw/go-omada => /coredns_omada/third_party/go-omada" >> /coredns/go.mod
 
 # compile coredns
 WORKDIR /coredns
